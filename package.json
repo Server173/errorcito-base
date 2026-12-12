@@ -1,0 +1,29 @@
+{
+  "name": "errorcito-base",
+  "version": "1.0.0",
+  "description": "Base limpia y modular para bots de WhatsApp con Baileys v7 (QR / Pairing Code, comandos dinámicos, stickers básicos y administración de grupos).",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "check": "node --check index.js config.js lib/logger.js lib/permissions.js lib/storage.js lib/loader.js commands/core/menu.js commands/core/ping.js commands/core/info.js commands/media/sticker.js commands/admin/group-info.js commands/admin/tagall.js commands/admin/welcome.js commands/admin/antilink.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "baileys",
+    "errorcito",
+    "starter"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.1.1",
+    "dotenv": "^16.4.7",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0",
+    "sharp": "^0.33.5"
+  }
+}

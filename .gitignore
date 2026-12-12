@@ -1,0 +1,27 @@
+# Variables de entorno y secretos (NUNCA subir .env real)
+.env
+.env.*
+!.env.example
+
+# Sesiones activas de WhatsApp (contienen llaves privadas de tu cuenta)
+session/
+auth_info*/
+*.creds.json
+
+# Datos locales, bases de datos y caché
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+tmp/
+temp/
+
+# Dependencias, logs y respaldos
+node_modules/
+npm-debug.log*
+*.log
+*.bak
+*.bak*
+.DS_Store
+Thumbs.db
