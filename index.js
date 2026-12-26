@@ -14,8 +14,10 @@ import { baileysLogger, log } from "./lib/logger.js";
 import { loadCommands } from "./lib/loader.js";
 import {
   getAltSenderJid,
+  getCachedGroupMetadata,
   getGroupPermissions,
   getSenderJid,
+  invalidateGroupMetadata,
   isGroupJid,
   isOwner,
 } from "./lib/permissions.js";
@@ -28,6 +30,7 @@ const WA_INVITE_REGEX = /(?:https?:\/\/)?chat\.whatsapp\.com\/[A-Za-z0-9]{10,}/i
 
 let activeSocket = null;
 let reconnectAttempt = 0;
+let reconnectTimer = null;
 let shuttingDown = false;
 let pairingRequested = false;
 
@@ -40,6 +43,8 @@ function unwrapMessage(message) {
       current = current.viewOnceMessage.message;
     } else if (current.viewOnceMessageV2?.message) {
       current = current.viewOnceMessageV2.message;
+    } else if (current.viewOnceMessageV2Extension?.message) {
+      current = current.viewOnceMessageV2Extension.message;
     } else {
       break;
     }
@@ -87,6 +92,8 @@ async function startBot(registry) {
     markOnlineOnConnect: true,
     keepAliveIntervalMs: 25000,
     connectTimeoutMs: 30000,
+    defaultQueryTimeoutMs: 25000,
+    cachedGroupMetadata: async (jid) => getCachedGroupMetadata(socket, jid).catch(() => undefined),
   });
 
   activeSocket = socket;
@@ -122,6 +129,10 @@ async function startBot(registry) {
     if (connection === "open") {
       reconnectAttempt = 0;
       pairingRequested = false;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       log.info(`✅ ${config.botName} conectado y listo (${registry.list.length} comandos).`);
       return;
     }
@@ -131,6 +142,7 @@ async function startBot(registry) {
 
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = statusCode === DisconnectReason.loggedOut;
+      const replaced = statusCode === DisconnectReason.connectionReplaced;
 
       if (loggedOut) {
         log.error(
@@ -139,10 +151,19 @@ async function startBot(registry) {
         return;
       }
 
+      if (replaced) {
+        log.error(
+          "Sesión reemplazada por otra instancia activa (código 440). Deteniendo reconexión para evitar conflicto.",
+        );
+        return;
+      }
+
+      if (reconnectTimer) return;
       reconnectAttempt += 1;
       const delayMs = Math.min(30000, 2000 * reconnectAttempt);
       log.warn(`Conexión cerrada (código ${statusCode ?? "desconocido"}). Reintentando en ${delayMs / 1000}s...`);
-      setTimeout(() => {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
         if (!shuttingDown) startBot(registry);
       }, delayMs);
     }
@@ -151,11 +172,12 @@ async function startBot(registry) {
   // Bienvenida simple de texto en grupos donde esté activada
   socket.ev.on("group-participants.update", async (ev) => {
     try {
+      if (ev.id) invalidateGroupMetadata(ev.id);
       if (ev.action !== "add" || !ev.id || !Array.isArray(ev.participants)) return;
       const settings = getGroupSettings(ev.id);
       if (!settings.welcome) return;
 
-      const meta = await socket.groupMetadata(ev.id).catch(() => null);
+      const meta = await getCachedGroupMetadata(socket, ev.id).catch(() => null);
       const groupName = meta?.subject || "el grupo";
       const jids = ev.participants
         .map((p) => (typeof p === "string" ? p : p?.id))
@@ -223,12 +245,12 @@ async function startBot(registry) {
 
         if (cmd.groupOnly && !inGroup) {
           await reply("Este comando solo funciona dentro de grupos.");
-          return;
+          continue;
         }
 
         if (cmd.ownerOnly && !senderIsOwner) {
           await reply("Solo los propietarios configurados en `OWNER_NUMBERS` pueden usar este comando.");
-          return;
+          continue;
         }
 
         let groupMeta = null;
@@ -244,7 +266,7 @@ async function startBot(registry) {
 
         if (cmd.adminOnly && !isSenderAdmin && !senderIsOwner) {
           await reply("Necesitas ser administrador del grupo para usar este comando.");
-          return;
+          continue;
         }
 
         await cmd.execute({
@@ -279,6 +301,10 @@ async function main() {
 function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   log.info(`Recibido ${signal}. Cerrando ${config.botName}...`);
   try {
     activeSocket?.end(undefined);
