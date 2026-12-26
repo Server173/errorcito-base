@@ -7,6 +7,11 @@ function parseList(raw) {
     .filter(Boolean);
 }
 
+function parseNonNegativeInt(raw, fallback) {
+  const n = Number.parseInt(String(raw ?? ""), 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 export const config = Object.freeze({
   botName: (process.env.BOT_NAME || "Errorcito Base").trim(),
   prefix: (process.env.PREFIX || ".").trim() || ".",
@@ -15,4 +20,5 @@ export const config = Object.freeze({
   pairingNumber: String(process.env.PAIRING_NUMBER || "").replace(/\D/g, ""),
   sessionDir: (process.env.SESSION_DIR || "./session").trim(),
   logLevel: (process.env.LOG_LEVEL || "warn").trim(),
+  commandCooldownMs: parseNonNegativeInt(process.env.COMMAND_COOLDOWN_MS, 3000),
 });

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js config.js lib/logger.js lib/permissions.js lib/storage.js lib/loader.js commands/core/menu.js commands/core/ping.js commands/core/info.js commands/media/sticker.js commands/admin/group-info.js commands/admin/tagall.js commands/admin/welcome.js commands/admin/antilink.js"
+    "check": "node scripts/check.js",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [
     "whatsapp",

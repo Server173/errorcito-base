@@ -10,6 +10,7 @@ import makeWASocket, {
 import qrcode from "qrcode-terminal";
 
 import { config } from "./config.js";
+import { createCooldownLimiter } from "./lib/cooldown.js";
 import { baileysLogger, log } from "./lib/logger.js";
 import { loadCommands } from "./lib/loader.js";
 import {
@@ -33,6 +34,7 @@ let reconnectAttempt = 0;
 let reconnectTimer = null;
 let shuttingDown = false;
 let pairingRequested = false;
+const cooldownLimiter = createCooldownLimiter(config.commandCooldownMs);
 
 function unwrapMessage(message) {
   let current = message;
@@ -237,11 +239,23 @@ async function startBot(registry) {
         if (!withoutPrefix) continue;
 
         const [rawCommand, ...args] = withoutPrefix.split(/\s+/);
-        const cmd = registry.byTrigger.get(rawCommand.toLowerCase());
+        const commandName = rawCommand.toLowerCase();
+        const cmd = registry.byTrigger.get(commandName);
         if (!cmd) continue;
 
         const reply = (body) =>
           socket.sendMessage(remoteJid, { text: String(body) }, { quoted: msg });
+
+        if (!senderIsOwner) {
+          const cd = cooldownLimiter.check(senderJid || remoteJid, cmd.name, Date.now(), cmd.cooldownMs ?? config.commandCooldownMs);
+          if (!cd.allowed) {
+            if (cd.shouldNotify) {
+              const secs = Math.max(1, Math.ceil(cd.remainingMs / 1000));
+              await reply(`⏳ Espera *${secs}s* antes de volver a usar \`${config.prefix}${cmd.name}\`.`);
+            }
+            continue;
+          }
+        }
 
         if (cmd.groupOnly && !inGroup) {
           await reply("Este comando solo funciona dentro de grupos.");
@@ -274,6 +288,7 @@ async function startBot(registry) {
           msg,
           args,
           text,
+          commandName,
           reply,
           config,
           commands: registry.list,
